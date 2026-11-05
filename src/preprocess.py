@@ -20,20 +20,31 @@ def fill_missing(frames):
         flat[:, column] = np.interp(indices, indices[valid], flat[valid, column])
     return flat.reshape(frames.shape).astype(np.float32)
 
-def resample_recording(frames, ppg, source_fps):
+def resample_recording(frames, ppg, source_fps, frame_times=None):
     if not np.isfinite(source_fps) or source_fps <= 0 or not np.isfinite(config.fps) or config.fps <= 0:
         print("source and target fps must be positive")
         return None
     length = min(len(frames), len(ppg))
+    if frame_times is not None:
+        length = min(length, len(frame_times))
     if length < 2:
         print("not enough samples to resample recording")
         return None
     frames = np.asarray(frames[:length], dtype=np.float32)
     ppg = np.asarray(ppg[:length], dtype=np.float32)
-    if source_fps == config.fps:
+    if frame_times is None and source_fps == config.fps:
         return frames, ppg
-    frame_count = max(1, round(length * config.fps / source_fps))
-    positions = np.minimum(np.arange(frame_count, dtype=np.float64) * source_fps / config.fps, length - 1)
+    if frame_times is None:
+        frame_count = max(1, round(length * config.fps / source_fps))
+        positions = np.minimum(np.arange(frame_count, dtype=np.float64) * source_fps / config.fps, length - 1)
+    else:
+        frame_times = np.asarray(frame_times[:length], dtype=np.float64) - frame_times[0]
+        if not np.isfinite(frame_times).all() or frame_times[-1] <= 0 or np.any(np.diff(frame_times) < 0):
+            print("invalid frame timestamps")
+            return None
+        frame_count = max(1, round((frame_times[-1] + 1 / source_fps) * config.fps))
+        target_times = np.arange(frame_count, dtype=np.float64) / config.fps
+        positions = np.interp(target_times, frame_times, np.arange(length))
     resampled = np.empty((frame_count, *frames.shape[1:]), dtype=np.float32)
     for index, position in enumerate(positions):
         left = int(position)
@@ -131,7 +142,8 @@ def preprocess_record(record, detector):
 
     source_count = (len(frames) - 1) * config.frame_step + 1
     ppg = record.load_ppg(source_count, record.fps)[::config.frame_step]
-    resampled = resample_recording(frames, ppg, fps)
+    frame_times = record.frame_times[::config.frame_step] if record.frame_times is not None else None
+    resampled = resample_recording(frames, ppg, fps, frame_times)
     if resampled is None:
         return 0
     frames, ppg = resampled

@@ -11,6 +11,7 @@ class Record:
     video_path: Path
     fps: float
     load_ppg: Callable[[int, float], np.ndarray]
+    frame_times: np.ndarray | None = None
 
 class DatasetReader(ABC):
 
