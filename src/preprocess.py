@@ -20,6 +20,28 @@ def fill_missing(frames):
         flat[:, column] = np.interp(indices, indices[valid], flat[valid, column])
     return flat.reshape(frames.shape).astype(np.float32)
 
+def resample_recording(frames, ppg, source_fps):
+    if not np.isfinite(source_fps) or source_fps <= 0 or not np.isfinite(config.fps) or config.fps <= 0:
+        print("source and target fps must be positive")
+        return None
+    length = min(len(frames), len(ppg))
+    if length < 2:
+        print("not enough samples to resample recording")
+        return None
+    frames = np.asarray(frames[:length], dtype=np.float32)
+    ppg = np.asarray(ppg[:length], dtype=np.float32)
+    if source_fps == config.fps:
+        return frames, ppg
+    frame_count = max(1, round(length * config.fps / source_fps))
+    positions = np.minimum(np.arange(frame_count, dtype=np.float64) * source_fps / config.fps, length - 1)
+    resampled = np.empty((frame_count, *frames.shape[1:]), dtype=np.float32)
+    for index, position in enumerate(positions):
+        left = int(position)
+        right = min(left + 1, length - 1)
+        resampled[index] = frames[left] + (frames[right] - frames[left]) * (position - left)
+    ppg = np.interp(positions, np.arange(length), ppg).astype(np.float32)
+    return resampled, ppg
+
 def diffnormalize_data(frames):
     frames = frames.astype(np.float32)
     if len(frames) < 2:
@@ -107,15 +129,20 @@ def preprocess_record(record, detector):
         print(f"skip {record.subject_id}: no valid frames")
         return 0
 
-    ppg = record.load_ppg(len(frames), fps)
+    source_count = (len(frames) - 1) * config.frame_step + 1
+    ppg = record.load_ppg(source_count, record.fps)[::config.frame_step]
+    resampled = resample_recording(frames, ppg, fps)
+    if resampled is None:
+        return 0
+    frames, ppg = resampled
     out_dir = Path(config.processed_path) / record.subject_id
-    return save_windows(frames, ppg, out_dir, record.clip_id, fps)
+    return save_windows(frames, ppg, out_dir, record.clip_id, config.fps)
 
 def main():
     windows_root = Path(config.processed_path)
     reader_kwargs = {}
     if config.dataset == "mcd" and config.cameras:
-        reader_kwargs["cameras"] = config.cameras # FullHD cameras 
+        reader_kwargs["cameras"] = [config.cameras] if isinstance(config.cameras, str) else config.cameras
     reader = get_dataset_reader(config.dataset, config.dataset_path, **reader_kwargs)
     detector = FaceDetector()
     total = 0
@@ -129,12 +156,15 @@ def main():
                         if not {"ppg_raw", "fps", "start"}.issubset(sample.files):
                             print(f"{file}: regenerate windows in a new processed_path")
                             return
+                        if float(sample["fps"].item()) != config.fps:
+                            print(f"{file}: regenerate windows at {config.fps:.2f} fps in a new processed_path")
+                            return
                 skipped += 1
                 continue
             written = preprocess_record(record, detector)
             total += written
             if written:
-                print(f"{record.clip_id}: {written} windows @ {record.fps:.2f} fps")
+                print(f"{record.clip_id}: {written} windows @ {config.fps:.2f} fps (source {record.fps:.2f})")
     finally:
         detector.close()
     print(f"done. {total} new windows ({skipped} clips already present) -> {windows_root}")
