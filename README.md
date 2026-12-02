@@ -22,7 +22,7 @@ Heart rate is estimated independently for each recording using spectral analysis
 
 ## Results on the Private Test Dataset
 
-The fine-tuned model was evaluated on 8 independent recordings.
+The fine-tuned model was evaluated on 12 independent recordings.
 
 | Evaluation metric | Result |
 |---|---:|
