@@ -1,108 +1,34 @@
+# PhysNet-Based rPPG Signal Reconstruction
 
-# PhysNet: Transfer Learning from UBFC-rPPG to MCD-rPPG
+## Methodology
 
-This repository contains pretrained PhysNet weights for remote photoplethysmography (rPPG) signal reconstruction from facial RGB videos.
+A PhysNet-based neural network is used to reconstruct remote photoplethysmography (rPPG) signals from facial videos. Face regions are detected, cropped to 72 × 72 pixels, and converted into normalized frame differences to emphasize subtle temporal changes associated with blood volume variations.
 
-The project investigates transfer learning from UBFC-rPPG to MCD-rPPG, followed by evaluation on an independent private dataset containing recordings from 8 subjects.
+Videos are processed at 30 FPS using 10-second temporal windows with 50% overlap. PhysNet predicts differential pulse signals, which are averaged across overlapping windows and cumulatively integrated to reconstruct continuous rPPG waveforms.
 
-The model predicts a differential pulse waveform, which is integrated and postprocessed to reconstruct the continuous blood volume pulse (BVP) signal.
+The reconstructed and reference PPG signals undergo identical postprocessing, including detrending, second-order Butterworth band-pass filtering (0.5–10 Hz), and standardization.
 
-## Datasets
+## Training and Evaluation
 
-| Dataset | Purpose | Data used |
-|---|---|---|
-| UBFC-rPPG | Pretraining | 42 subjects |
-| MCD-rPPG | Fine-tuning | FullHDwebcam, 540 subjects |
-| Private dataset | Test | 8 subjects |
+The model is initially trained on UBFC-rPPG and subsequently fine-tuned on MCD-rPPG. Final evaluation is performed on an independent private dataset that was not used during training.
 
-## Training
+Model performance is assessed using three metrics:
 
-Faces are detected using MediaPipe Face Landmarker. Each frame is cropped to the facial region and resized to 72 × 72 pixels, preserving the RGB color representation.
+- **Pearson correlation (r):** Measures the similarity between reconstructed rPPG waveforms and reference PPG signals after temporal alignment (±0.33 seconds).
+- **Mean Absolute Error (MAE):** Measures the average absolute error in recording-level heart rate estimation.
+- **Root Mean Squared Error (RMSE):** Measures the magnitude of heart rate estimation errors, penalizing larger deviations.
 
-The model uses a DiffNormalized input representation:
+Heart rate is estimated independently for each recording using spectral analysis within the 0.7–3.0 Hz frequency range (42–180 BPM).
 
-$$
-D_t = \frac{I_{t+1} - I_t}{I_{t+1} + I_t + 10^{-7}}
-$$
+## Results on the Private Test Dataset
 
-where \\(I_t\\) and \\(I_{t+1}\\) represent consecutive RGB frames.
+The fine-tuned model was evaluated on 12 independent recordings.
 
-The frame differences are subsequently normalized by the standard deviation calculated over the entire video. The reference PPG target is represented by its normalized first-order temporal difference.
-
-Preprocessed recordings are divided into:
-
-- Window duration: 10 seconds
-- Sampling frequency: 30 Hz
-- Window stride: 5 seconds
-
-For MCD-rPPG, only recordings from the FullHDwebcam camera with an original frame rate of at least 27 Hz are used.
-
-## Evaluation protocol
-
-Evaluation is performed at the video level, rather than independently on overlapping windows.
-
-The evaluation pipeline consists of:
-
-1. Generating predictions for overlapping temporal windows.
-2. Reconstructing a continuous signal by averaging overlapping predictions.
-3. Integrating the predicted differential waveform to obtain the BVP signal.
-4. Applying identical postprocessing to predicted and reference waveforms.
-5. Estimating heart rate using FFT in the frequency range of 0.5–3.5 Hz.
-
-Model performance is assessed using Pearson correlation and heart-rate estimation errors (MAE).
-
-## Cross-Dataset Evaluation
-
-| Model | Evaluation dataset | Validation subjects | Pearson | HR MAE | HR RMSE |
-|---|---|---:|---:|---:|---:|
-| PhysNet baseline | UBFC-rPPG | 42 | 0.750 | 1.63 | 2.64 |
-| PhysNet (fine-tuned) | MCD-rPPG | 60 | 0.822 | 1.58 | 3.03 |
-
-## Evaluation on a Private Dataset
-
-The fine-tuned PhysNet model was evaluated on an independent private dataset containing recordings not used during training.
-
-| Metric | Value |
+| Evaluation metric | Result |
 |---|---:|
-| Mean Pearson correlation | 0.9015 |
-| MAE of mean HR estimates | 0.463 BPM |
-| RMSE of mean HR estimates | 0.724 BPM |
-| Evaluated recordings | 8 |
+| Mean Pearson correlation | **0.87** |
+| HR MAE | **1.13 BPM** |
+| HR RMSE | **1.724 BPM** |
+| Number of recordings | **21** |
 
-## Limitations
-
-An additional experiment was conducted using recordings from a separate subject before and after physical exercise.
-
-| Metric | Before exercise | After exercise |
-|---|---:|---:|
-| Mean Pearson correlation | 0.8695 | 0.4863 |
-| Absolute mean HR error (BPM) | 0.279 | 15.780 |
-| Predicted mean HR | 80.020 | 106.308 |
-| Reference mean HR | 79.741 | 122.088 |
-
-After physical exercise, the model demonstrated a substantial decrease in waveform correlation and an increase in heart-rate estimation error.
-
-## Model Weights
-
-The pretrained weights are provided in `physnet.pth`.
-
-Download using Hugging Face CLI:
-
-```bash
-hf download jakuzya/rppg-physnet physnet.pth --local-dir .
-```
-
-
-## References
-
-Bobbia, S., Macwan, R., Benezeth, Y., Mansouri, A., & Dubois, J. (2017).
-Unsupervised skin tissue segmentation for remote photoplethysmography.
-Pattern Recognition Letters.
-Dataset: https://sites.google.com/view/ybenezeth/ubfcrppg
-
-Egorov, K., Botman, S., Blinov, P., Zubkova, G., Ivaschenko, A., Kolsanov, A., & Savchenko, A. (2025).
-Gaze into the Heart: A Multi-View Video Dataset for rPPG and Health Biomarkers Estimation.
-Proceedings of the 33rd ACM International Conference on Multimedia (ACM MM 2025).
-DOI: https://doi.org/10.1145/3746027.3758255
-Dataset: https://huggingface.co/datasets/kyegorov/mcd_rppg
-
+The results demonstrate strong agreement between reconstructed and reference PPG waveforms, alongside low heart rate estimation errors on the independent test dataset.
