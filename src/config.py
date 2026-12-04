@@ -6,13 +6,13 @@ project_root = Path(__file__).resolve().parents[1]
 result_dir = project_root / "result"
 face_model = project_root / "face_landmarker.task"
 run_dir = result_dir / datetime.now().strftime("%d.%m.%Y_%H-%M-%S")
-dataset_path = Path("D:/datasets/UBFC-rPPG")
-processed_path = Path("D:/datasets/data/ubfc_processed")
+dataset_path = Path(r"D:\datasets\nii-rppg")
+processed_path = Path(r"D:\datasets\data\privete_processed")
 
 # preprocessing
 
-dataset = "ubfc"
-cameras = "FullHDwebcam"
+dataset = "privete"
+# cameras = ""
 
 ## window
 window = 300

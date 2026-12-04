@@ -2,10 +2,12 @@ from pathlib import Path
 from datasets.base import DatasetReader, Record
 from datasets.mcd import MCDReader
 from datasets.ubfc import UBFCReader
+from datasets.private import PriveteReader
 
 READERS = {
     "ubfc": UBFCReader,
     "mcd": MCDReader,
+    "privete": PriveteReader,
 }
 
 def get_dataset_reader(name: str, root: Path, **kwargs) -> DatasetReader:
