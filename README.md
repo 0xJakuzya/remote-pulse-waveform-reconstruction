@@ -26,9 +26,9 @@ The fine-tuned model was evaluated on 12 independent recordings.
 
 | Evaluation metric | Result |
 |---|---:|
-| Mean Pearson correlation | **0.92** |
-| HR MAE | **0.8 BPM** |
+| Mean Pearson correlation | **0.87** |
+| HR MAE | **1.13 BPM** |
 | HR RMSE | **1.724 BPM** |
-| Number of recordings | **12** |
+| Number of recordings | **21** |
 
 The results demonstrate strong agreement between reconstructed and reference PPG waveforms, alongside low heart rate estimation errors on the independent test dataset.
