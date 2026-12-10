@@ -6,7 +6,7 @@ import torch
 import numpy as np
 from tqdm import tqdm
 from models.loss import PearsonLoss
-from models.physnet import PhysNet
+from models.setup import build_model
 from src import config
 from src.dataset import RPPGDataset, build_dataloaders, discover_windows, patient_id, split_train_val
 from src.postprocess import process_recordings
@@ -19,13 +19,13 @@ class TrainModel:
         self.max_epoch_num = config.epochs
         self.batch_size = config.batch_size
         self.max_shift = round(config.max_shift_sec * config.fps)
-        self.model = PhysNet().to(self.device)
+        self.model = build_model(config.architecture).to(self.device)
         self.loss_model = PearsonLoss(self.max_shift)
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
         self.scheduler = self.build_scheduler()
         self.use_amp = self.device.type == "cuda"
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp) # FP16 for training/inference optimization
-        self.best_path = config.run_dir / "physnet.pth"
+        self.best_path = config.run_dir / f"{config.architecture}.pth"
 
     def build_scheduler(self):
         warmup = self.config.warmup_epochs
@@ -146,7 +146,7 @@ class TrainModel:
         predictions = np.concatenate(all_predictions)
         subset = data_loader["valid"].dataset
         files = [subset.dataset.files[index] for index in subset.indices]
-        processed = process_recordings(files, predictions)
+        processed = process_recordings(files, predictions, predicts_diff=self.config.architecture == "physnet")
         if processed is None:
             return None, None
         predictions, targets, fps = processed
@@ -186,7 +186,7 @@ def main():
         return
 
     history = {
-        "architecture": "physnet",
+        "architecture": config.architecture,
         "params": sum(p.numel() for p in trainer.model.parameters()),
         "loss": {
             "name": type(trainer.loss_model).__name__,

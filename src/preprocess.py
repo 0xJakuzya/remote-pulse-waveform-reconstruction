@@ -107,20 +107,25 @@ def extract_faces(video_path, detector):
 
 def save_windows(frames, ppg, out_dir, stem, fps):
     length = min(len(frames), len(ppg))
-    frames = diffnormalize_data(frames[:length])
+    frames = frames[:length]
     ppg_raw = np.asarray(ppg[:length], dtype=np.float32)
-    ppg = diffnormalize_label(ppg_raw)
+
+    if config.architecture == "physnet":
+        frames = diffnormalize_data(frames)
+        target = diffnormalize_label(ppg_raw)
+
+    elif config.architecture == "rhythmformer":
+        frames = np.asarray(frames, dtype=np.float32) / 255.0
+        target = ppg_raw
+
     out_dir.mkdir(parents=True, exist_ok=True)
     count = 0
-    start = 0
-    while start <= length - config.window:
+    for start in range(0, length - config.window + 1, config.stride):
         end = start + config.window
-        window_frames = frames[start:end]
-        window_ppg = ppg[start:end]
-        np.savez_compressed(out_dir / f"{stem}_{start:05d}.npz", frames=window_frames, ppg=window_ppg,
+        path = out_dir / f"{stem}_{start:05d}.npz"
+        np.savez_compressed(path, frames=frames[start:end], ppg=target[start:end],
                             ppg_raw=ppg_raw[start:end], fps=fps, start=start)
         count += 1
-        start += config.stride
     return count
 
 def preprocess_record(record, detector):

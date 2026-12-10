@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
-from models.physnet import PhysNet
+from models.setup import build_model
 from src import config
 from src.dataset import RPPGDataset, discover_windows
 from src.postprocess import process_recordings
@@ -19,11 +19,11 @@ def main(model_path):
     
     print(f"eval dataset: {config.dataset} | windows: {len(files)}")
 
-    model = PhysNet().to(device)
+    model = build_model(config.architecture).to(device)
     model.load_state_dict(torch.load(model_path, map_location=device, weights_only=True))
     model.eval()
 
-    print(f"model: PhysNet | weights: {model_path}")
+    print(f"model: {config.architecture} | weights: {model_path}")
 
     loader = DataLoader(RPPGDataset(files), batch_size=config.batch_size, num_workers=config.num_workers, shuffle=False,)
 
@@ -36,7 +36,7 @@ def main(model_path):
             all_predictions.append(predictions)
 
     predictions = np.concatenate(all_predictions)
-    processed = process_recordings(files, predictions)
+    processed = process_recordings(files, predictions, predicts_diff=config.architecture == "physnet")
     if processed is None:
         return
     predictions, targets, fps = processed

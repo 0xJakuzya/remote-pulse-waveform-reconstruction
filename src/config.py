@@ -1,18 +1,22 @@
 from datetime import datetime
 from pathlib import Path
 
+# model
+architecture = "rhythmformer"
+
 # path
 project_root = Path(__file__).resolve().parents[1]
 result_dir = project_root / "result"
 face_model = project_root / "face_landmarker.task"
 run_dir = result_dir / datetime.now().strftime("%d.%m.%Y_%H-%M-%S")
 dataset_path = Path(r"D:\datasets\nii-rppg")
-processed_path = Path(r"D:\datasets\data\privete_processed")
-
-# preprocessing
+processed_dirs = {
+    "physnet": Path(r"D:\datasets\data\private_physnet_processed"),
+    "rhythmformer": Path(r"D:\datasets\data\private_rythmformer_processed"),
+}
+processed_path = processed_dirs[architecture]
 
 dataset = "privete"
-# cameras = ""
 
 ## window
 window = 300

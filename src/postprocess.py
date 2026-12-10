@@ -38,7 +38,7 @@ def postprocess_signal(signal, fps):
         return None
     return normalize_signal(signal)
 
-def process_recordings(files, predictions):
+def process_recordings(files, predictions, *, predicts_diff=True):
     if not len(files) or len(files) != len(predictions):
         print("each window must have one prediction")
         return None
@@ -74,13 +74,16 @@ def process_recordings(files, predictions):
     for recording in recordings.values():
         fps = recording["fps"]
         starts, predictions, targets = zip(*recording["windows"])
-        difference = merge_windows(predictions, starts)
+        prediction = merge_windows(predictions, starts)
         ppg_raw = merge_windows(targets, starts)
         
-        if difference is None or ppg_raw is None:
+        if prediction is None or ppg_raw is None:
             return None
+
+        if predicts_diff:
+            prediction = restore_waveform(prediction)
         
-        prediction = postprocess_signal(restore_waveform(difference), fps)
+        prediction = postprocess_signal(prediction, fps)
         target = postprocess_signal(ppg_raw, fps)
         
         if prediction is None or target is None:
