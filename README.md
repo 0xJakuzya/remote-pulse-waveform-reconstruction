@@ -1,4 +1,6 @@
-# PhysNet-Based rPPG Signal Reconstruction
+# PulseTrace — Remote Pulse Waveform Reconstruction
+
+PulseTrace uses deep learning to reconstruct the pulse waveform from subtle color changes in facial RGB video. It estimates heart rate without contact and evaluates waveform accuracy against synchronized reference PPG.
 
 ## Methodology
 
