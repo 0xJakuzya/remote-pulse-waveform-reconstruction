@@ -38,7 +38,7 @@ def postprocess_signal(signal, fps):
         return None
     return normalize_signal(signal)
 
-def process_recordings(files, predictions, *, predicts_diff=True):
+def process_recordings(files, predictions, *, predicts_diff=True, return_ids=False):
     if not len(files) or len(files) != len(predictions):
         print("each window must have one prediction")
         return None
@@ -46,7 +46,7 @@ def process_recordings(files, predictions, *, predicts_diff=True):
     recordings = {}
     for file, prediction in zip(files, predictions):
         path = Path(file)
-        clip_id = path.stem.rsplit("_", 1)[0]
+        clip_id = path.stem.rsplit("_", 1)[0].removesuffix("_rgb")
         with np.load(path) as sample:
             if not {"ppg_raw", "fps", "start"}.issubset(sample.files):
                 print(f"{path}: regenerate windows with ppg_raw, fps and start")
@@ -93,4 +93,7 @@ def process_recordings(files, predictions, *, predicts_diff=True):
         all_targets.append(target)
         all_fps.append(fps)
 
-    return all_predictions, all_targets, all_fps
+    result = all_predictions, all_targets, all_fps
+    if return_ids:
+        return (*result, [f"{folder.name}/{clip}" for folder, clip in recordings])
+    return result

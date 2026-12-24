@@ -11,6 +11,8 @@ from src.utils import hr_metrics
 
 def main(model_path):
     model_path = Path(model_path)
+    if config.architecture == "physnet" and model_path.stem in ("physnet", "physnet_rgb"):
+        config.physnet_rgb = model_path.stem == "physnet_rgb"
     device = torch.device(config.device if torch.cuda.is_available() else "cpu")
     files = discover_windows(config.processed_path)
     if not files:
@@ -36,14 +38,16 @@ def main(model_path):
             all_predictions.append(predictions)
 
     predictions = np.concatenate(all_predictions)
-    processed = process_recordings(files, predictions, predicts_diff=config.architecture == "physnet")
+    predicts_diff = config.architecture == "physnet" and not config.physnet_rgb
+    processed = process_recordings(files, predictions, predicts_diff=predicts_diff)
     if processed is None:
         return
     predictions, targets, fps = processed
     max_shift = np.rint(np.asarray(fps) * config.max_shift_sec).astype(int)
-    metrics = hr_metrics(predictions, targets, fps, max_shift=max_shift)
+    metrics = hr_metrics(predictions, targets, fps, max_shift=max_shift, window_sec=config.window / config.fps,
+                         stride_sec=config.stride / config.fps)
 
-    print(f"HR MAE: {metrics['mae']:.2f} BPM | RMSE: {metrics['rmse']:.2f} BPM | corr: {metrics['corr']:.3f} | recordings: {metrics['n']}")
+    print(f"HR MAE: {metrics['mae']:.2f} BPM | RMSE: {metrics['rmse']:.2f} BPM | corr: {metrics['corr']:.3f} | windows: {metrics['n']}")
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:

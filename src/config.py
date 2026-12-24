@@ -2,7 +2,9 @@ from datetime import datetime
 from pathlib import Path
 
 # model
-architecture = "rhythmformer"
+architecture = "physnet"
+physnet_rgb = True
+excluded_ids = {"176"}  # Flat PPG for most of the recording
 
 # path
 project_root = Path(__file__).resolve().parents[1]
@@ -11,7 +13,7 @@ face_model = project_root / "face_landmarker.task"
 run_dir = result_dir / datetime.now().strftime("%d.%m.%Y_%H-%M-%S")
 dataset_path = Path(r"D:\datasets\nii-rppg")
 processed_dirs = {
-    "physnet": Path(r"D:\datasets\data\private_physnet_processed"),
+    "physnet": Path(r"D:\datasets\data\private_processed"),
     "rhythmformer": Path(r"D:\datasets\data\private_rythmformer_processed"),
 }
 processed_path = processed_dirs[architecture]
@@ -47,8 +49,11 @@ eps = 1e-6
 color = "rgb"
 
 # train
+speed_prob = 0.5
+max_speed = 1.5
+speed_tolerance_bpm = 5.0
 epochs = 20
-batch_size = 10
+batch_size = 1
 lr = 1e-3
 max_shift_sec = 0.33
 weight_decay = 1e-4 

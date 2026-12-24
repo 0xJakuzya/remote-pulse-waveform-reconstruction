@@ -12,3 +12,5 @@ data/
 *.onnx
 *.log
 /report
+/result
+/codex

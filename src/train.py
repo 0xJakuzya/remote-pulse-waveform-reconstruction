@@ -10,7 +10,10 @@ from models.setup import build_model
 from src import config
 from src.dataset import RPPGDataset, build_dataloaders, discover_windows, patient_id, split_train_val
 from src.postprocess import process_recordings
-from src.utils import fix_seed, hr_metrics
+from src.utils import fix_seed, hr_metrics, morphology_metrics, prominence, tolerance_sec
+
+hr_window_sec = config.window / config.fps
+hr_stride_sec = config.stride / config.fps
 
 class TrainModel:
     def __init__(self, config):
@@ -25,7 +28,8 @@ class TrainModel:
         self.scheduler = self.build_scheduler()
         self.use_amp = self.device.type == "cuda"
         self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp) # FP16 for training/inference optimization
-        self.best_path = config.run_dir / f"{config.architecture}.pth"
+        name = "physnet_rgb" if config.architecture == "physnet" and config.physnet_rgb else config.architecture
+        self.best_path = config.run_dir / f"{name}.pth"
 
     def build_scheduler(self):
         warmup = self.config.warmup_epochs
@@ -92,7 +96,13 @@ class TrainModel:
                 print("stop training: validation metrics are unavailable")
                 return None
             corr = metrics["corr"]
-            print(f"validation loss: {valid_loss:.4f} | HR MAE: {metrics['mae']:.2f} | RMSE: {metrics['rmse']:.2f} corr: {corr:.3f}")
+            report = metrics["morphology"]
+            with (self.config.run_dir / "morphology.jsonl").open("a", encoding="utf-8") as f:
+                json.dump({"epoch": epoch, "prominence": prominence, "tolerance_sec": tolerance_sec,
+                           "max_shift_sec": self.config.max_shift_sec, **report}, f, allow_nan=False)
+                f.write("\n")
+            print(f"validation loss: {valid_loss:.4f} | HR MAE: {metrics['mae']:.3f} BPM | RMSE: {metrics['rmse']:.3f} BPM"
+                  f" | HR window: {config.window} frames ({hr_window_sec:g}s) | valid windows: {metrics['n']}/{metrics['total']} | corr: {corr:.3f}")
 
             epoch_history.append({
                 "epoch": epoch,
@@ -101,7 +111,10 @@ class TrainModel:
                 "valid_loss": valid_loss,
                 "hr_mae": metrics["mae"],
                 "hr_rmse": metrics["rmse"],
+                "hr_windows": metrics["n"],
+                "hr_windows_total": metrics["total"],
                 "corr": corr,
+                "morphology": report["summary"],
             })
 
             if best_corr is None or corr > best_corr:
@@ -146,12 +159,15 @@ class TrainModel:
         predictions = np.concatenate(all_predictions)
         subset = data_loader["valid"].dataset
         files = [subset.dataset.files[index] for index in subset.indices]
-        processed = process_recordings(files, predictions, predicts_diff=self.config.architecture == "physnet")
+        predicts_diff = self.config.architecture == "physnet" and not self.config.physnet_rgb
+        processed = process_recordings(files, predictions, predicts_diff=predicts_diff, return_ids=True)
         if processed is None:
             return None, None
-        predictions, targets, fps = processed
+        predictions, targets, fps, ids = processed
         max_shift = np.rint(np.asarray(fps) * self.config.max_shift_sec).astype(int)
-        metrics = hr_metrics(predictions, targets, fps, max_shift=max_shift)
+        metrics = hr_metrics(predictions, targets, fps, max_shift=max_shift, window_sec=hr_window_sec, stride_sec=hr_stride_sec)
+        raw_dir = self.config.dataset_path / "ppg_raw" if self.config.dataset == "privete" else None
+        metrics["morphology"] = morphology_metrics(predictions, targets, fps, max_shift, ids, raw_dir=raw_dir)
         return float(np.mean(valid_loss)), metrics
 
     def save_checkpoint(self, path):
@@ -187,6 +203,11 @@ def main():
 
     history = {
         "architecture": config.architecture,
+        "physnet_rgb": config.architecture == "physnet" and config.physnet_rgb,
+        "validation_ids": sorted({patient_id(files[i]) for i in val_indices}),
+        "speed_prob": config.speed_prob,
+        "max_speed": config.max_speed,
+        "speed_tolerance_bpm": config.speed_tolerance_bpm,
         "params": sum(p.numel() for p in trainer.model.parameters()),
         "loss": {
             "name": type(trainer.loss_model).__name__,
@@ -195,6 +216,8 @@ def main():
         "optimizer": type(trainer.optimizer).__name__,
         "scheduler": "cosine_with_warmup",
         "selection_metric": "corr",
+        "hr_window_sec": hr_window_sec,
+        "hr_stride_sec": hr_stride_sec,
         **run_history,
     }
 

@@ -110,7 +110,10 @@ def save_windows(frames, ppg, out_dir, stem, fps):
     frames = frames[:length]
     ppg_raw = np.asarray(ppg[:length], dtype=np.float32)
 
-    if config.architecture == "physnet":
+    if config.architecture == "physnet" and config.physnet_rgb:
+        stem = f"{stem}_rgb"
+        target = ppg_raw
+    elif config.architecture == "physnet":
         frames = diffnormalize_data(frames)
         target = diffnormalize_label(ppg_raw)
 
@@ -152,7 +155,9 @@ def preprocess_record(record, detector):
     if resampled is None:
         return 0
     frames, ppg = resampled
-    out_dir = Path(config.processed_path) / record.subject_id
+    out_dir = Path(config.processed_path)
+    if config.architecture != "physnet" or not config.physnet_rgb:
+        out_dir /= record.subject_id
     return save_windows(frames, ppg, out_dir, record.clip_id, config.fps)
 
 def main():
@@ -166,9 +171,15 @@ def main():
     skipped = 0
     try:
         for record in reader.iter_records():
+            if config.dataset == "privete" and record.subject_id in config.excluded_ids:
+                continue
             out_dir = windows_root / record.subject_id
-            if config.skip_existing and any(out_dir.glob(f"{record.clip_id}_*.npz")):
-                for file in out_dir.glob(f"{record.clip_id}_*.npz"):
+            stem = record.clip_id
+            if config.architecture == "physnet" and config.physnet_rgb:
+                out_dir = windows_root
+                stem += "_rgb"
+            if config.skip_existing and any(out_dir.glob(f"{stem}_*.npz")):
+                for file in out_dir.glob(f"{stem}_*.npz"):
                     with np.load(file) as sample:
                         if not {"ppg_raw", "fps", "start"}.issubset(sample.files):
                             print(f"{file}: regenerate windows in a new processed_path")
