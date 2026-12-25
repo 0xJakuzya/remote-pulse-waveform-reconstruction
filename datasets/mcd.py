@@ -8,7 +8,6 @@ default_cameras = ["FullHDwebcam", "IriunWebcam", "USBVideo"]
 default_states = ["before", "after"]
 
 class MCDReader(DatasetReader):
-
     def __init__(self, root: Path, cameras: list[str] = None, states: list[str] = None):
         self.root = Path(root)
         self.cameras = list(cameras) if cameras else list(default_cameras)

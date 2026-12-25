@@ -11,14 +11,14 @@ def neg_pearson(prediction, target, eps=1e-8):
 class PearsonLoss(nn.Module):
     def __init__(self, max_shift):
         super().__init__()
-        self.max_shift = int(max_shift) # signal shift
+        self.max_shift = int(max_shift)
 
     def forward(self, prediction, target):
         if self.max_shift <= 0:
             return neg_pearson(prediction, target).mean()
         length = prediction.shape[1]
         losses = []
-        for shift in range(-self.max_shift, self.max_shift + 1): # +- 0.33
+        for shift in range(-self.max_shift, self.max_shift + 1):
             if shift >= 0:
                 pred = prediction[:, shift:]
                 tgt = target[:, : length - shift]

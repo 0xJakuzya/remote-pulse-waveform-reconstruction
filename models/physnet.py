@@ -11,7 +11,6 @@ class Conv(nn.Sequential):
 
 class PhysNet(nn.Module):
     def __init__(self):
-        
         super().__init__()
         self.ConvBlock1 = Conv(3, 16, (1, 5, 5), (0, 2, 2))
         self.ConvBlock2 = Conv(16, 32)

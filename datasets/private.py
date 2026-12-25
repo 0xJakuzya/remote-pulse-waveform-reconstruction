@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Iterator
 import cv2
 import numpy as np
 from datasets.base import DatasetReader, Record
@@ -9,10 +8,7 @@ class PriveteReader(DatasetReader):
         self.root = Path(root)
 
     def video_paths(self):
-        paths = []
-        for path in sorted((self.root / "video").glob("*.avi")):
-            paths.append(path)
-        return paths
+        return sorted((self.root / "video").glob("*.avi"))
 
     def subject_ids(self):
         return sorted({path.stem for path in self.video_paths()})
@@ -34,8 +30,8 @@ class PriveteReader(DatasetReader):
             valid = np.isfinite(signal)
             if not valid.all():
                 print(f"{ppg_path.name}: interpolating {int((~valid).sum())} missing PPG samples")
-                indices = np.arange(len(signal))
-                signal[~valid] = np.interp(indices[~valid], indices[valid], signal[valid])
+                idx = np.arange(len(signal))
+                signal[~valid] = np.interp(idx[~valid], idx[valid], signal[valid])
             return signal
         return load_ppg
 
@@ -43,9 +39,4 @@ class PriveteReader(DatasetReader):
         for video_path in self.video_paths():
             stem = video_path.stem
             ppg_path = self.root / "ppg_sync" / f"{stem}.txt"
-            yield Record(subject_id=stem, clip_id=stem, video_path=video_path, fps=self.read_fps(video_path), load_ppg=self.make_ppg_loader(ppg_path),)
-
-
-
-
-
+            yield Record(subject_id=stem, clip_id=stem, video_path=video_path, fps=self.read_fps(video_path), load_ppg=self.make_ppg_loader(ppg_path))
