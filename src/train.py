@@ -1,7 +1,5 @@
 import json
 import math
-from pathlib import Path
-from time import perf_counter
 import torch
 import numpy as np
 from tqdm import tqdm
@@ -10,7 +8,7 @@ from models.setup import build_model
 from src import config
 from src.dataset import RPPGDataset, build_dataloaders, discover_windows, patient_id, split_train_val
 from src.postprocess import process_recordings
-from src.utils import fix_seed, hr_metrics, morphology_metrics, prominence, tolerance_sec
+from src.utils import PROMINENCE, TOLERANCE_SEC, fix_seed, hr_metrics, morphology_metrics
 
 hr_window_sec = config.window / config.fps
 hr_stride_sec = config.stride / config.fps
@@ -27,7 +25,7 @@ class TrainModel:
         self.optimizer = torch.optim.Adam(self.model.parameters(), lr=config.lr, weight_decay=config.weight_decay)
         self.scheduler = self.build_scheduler()
         self.use_amp = self.device.type == "cuda"
-        self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp) # FP16 for training/inference optimization
+        self.scaler = torch.amp.GradScaler("cuda", enabled=self.use_amp)
         name = "physnet_rgb" if config.architecture == "physnet" and config.physnet_rgb else config.architecture
         self.best_path = config.run_dir / f"{name}.pth"
 
@@ -47,18 +45,18 @@ class TrainModel:
 
     def forward_batch(self, batch, normalize=True):
         frames = batch[0].to(torch.float32).to(self.device)
-        bvp_label = batch[1].to(torch.float32).to(self.device)
+        y = batch[1].to(torch.float32).to(self.device)
         with torch.autocast("cuda", enabled=self.use_amp):
-            rppg = self.model(frames)
-        rppg = rppg.float()
+            pred = self.model(frames)
+        pred = pred.float()
         if normalize:
-            rppg = (rppg - rppg.mean(dim=1, keepdim=True)) / (rppg.std(dim=1, keepdim=True) + config.eps)
-            bvp_label = (bvp_label - bvp_label.mean(dim=1, keepdim=True)) / (bvp_label.std(dim=1, keepdim=True) + config.eps)
-        return rppg, bvp_label
+            pred = (pred - pred.mean(dim=1, keepdim=True)) / (pred.std(dim=1, keepdim=True) + config.eps)
+            y = (y - y.mean(dim=1, keepdim=True)) / (y.std(dim=1, keepdim=True) + config.eps)
+        return pred, y
 
     def train_step(self, batch):
-        rppg, bvp_label = self.forward_batch(batch)
-        loss = self.loss_model(rppg, bvp_label)
+        pred, y = self.forward_batch(batch)
+        loss = self.loss_model(pred, y)
         self.optimizer.zero_grad()
         self.scaler.scale(loss).backward()
         if self.config.grad_clip:
@@ -82,7 +80,7 @@ class TrainModel:
     def train(self, data_loader):
         best_corr = None
         best_epoch = 0
-        epochs_without_improvement = 0
+        wait = 0
         epoch_history = []
 
         for epoch in range(self.max_epoch_num):
@@ -98,7 +96,7 @@ class TrainModel:
             corr = metrics["corr"]
             report = metrics["morphology"]
             with (self.config.run_dir / "morphology.jsonl").open("a", encoding="utf-8") as f:
-                json.dump({"epoch": epoch, "prominence": prominence, "tolerance_sec": tolerance_sec,
+                json.dump({"epoch": epoch, "prominence": PROMINENCE, "tolerance_sec": TOLERANCE_SEC,
                            "max_shift_sec": self.config.max_shift_sec, **report}, f, allow_nan=False)
                 f.write("\n")
             print(f"validation loss: {valid_loss:.4f} | HR MAE: {metrics['mae']:.3f} BPM | RMSE: {metrics['rmse']:.3f} BPM"
@@ -120,18 +118,18 @@ class TrainModel:
             if best_corr is None or corr > best_corr:
                 best_corr = corr
                 best_epoch = epoch
-                epochs_without_improvement = 0
+                wait = 0
                 self.save_checkpoint(self.best_path)
                 print(f"update best model! best epoch: {best_epoch} (corr {corr:.3f})")
             else:
-                epochs_without_improvement += 1
-                print(f"No improvement for {epochs_without_improvement} {self.config.early_stop_patience} epoch(s)")
-                if epochs_without_improvement >= self.config.early_stop_patience:
+                wait += 1
+                print(f"No improvement for {wait}/{self.config.early_stop_patience} epoch(s)")
+                if wait >= self.config.early_stop_patience:
                     print("early stopping: corr stalled.")
                     break
 
         print(f"best epoch: {best_epoch}, best corr: {best_corr:.3f}")
-        
+
         return {
             "best_epoch": best_epoch,
             "best_corr": best_corr,
@@ -142,21 +140,21 @@ class TrainModel:
         print("validating")
         self.model.eval()
         valid_loss = []
-        all_predictions = []
+        res = []
         with torch.no_grad():
             bar = tqdm(data_loader["valid"], ncols=80)
             for batch in bar:
                 bar.set_description("validation")
-                rppg, bvp_label = self.forward_batch(batch, normalize=False)
-                loss = self.loss_model(rppg, bvp_label)
+                pred, y = self.forward_batch(batch, normalize=False)
+                loss = self.loss_model(pred, y)
                 valid_loss.append(loss.item())
-                all_predictions.append(rppg.cpu().numpy())
+                res.append(pred.cpu().numpy())
                 bar.set_postfix(loss=loss.item())
 
-        if not all_predictions:
+        if not res:
             print("no validation windows")
             return None, None
-        predictions = np.concatenate(all_predictions)
+        predictions = np.concatenate(res)
         subset = data_loader["valid"].dataset
         files = [subset.dataset.files[index] for index in subset.indices]
         predicts_diff = self.config.architecture == "physnet" and not self.config.physnet_rgb
@@ -176,7 +174,6 @@ class TrainModel:
         print("Saved checkpoint:", path)
 
 def main():
-    started = perf_counter()
     fix_seed(config.seed)
     config.run_dir.mkdir(parents=True, exist_ok=True)
     print(f"run dir: {config.run_dir}")
@@ -204,10 +201,16 @@ def main():
     history = {
         "architecture": config.architecture,
         "physnet_rgb": config.architecture == "physnet" and config.physnet_rgb,
+        "train_ids": sorted({patient_id(files[i]) for i in train_indices}),
         "validation_ids": sorted({patient_id(files[i]) for i in val_indices}),
         "speed_prob": config.speed_prob,
         "max_speed": config.max_speed,
         "speed_tolerance_bpm": config.speed_tolerance_bpm,
+        "light_prob": config.light_prob,
+        "light_gain": config.light_gain,
+        "motion_prob": config.motion_prob,
+        "motion_px": config.motion_px,
+        "motion_deg": config.motion_deg,
         "params": sum(p.numel() for p in trainer.model.parameters()),
         "loss": {
             "name": type(trainer.loss_model).__name__,
@@ -222,7 +225,6 @@ def main():
     }
 
     history_path = config.run_dir / "history.json"
-
     with open(history_path, "w", encoding="utf-8") as f:
         json.dump(history, f, indent=2, ensure_ascii=False)
 

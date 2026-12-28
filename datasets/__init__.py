@@ -16,4 +16,4 @@ def get_dataset_reader(name: str, root: Path, **kwargs) -> DatasetReader:
         raise ValueError(f"unknown dataset '{name}', expected one of {sorted(READERS)}")
     return READERS[key](root, **kwargs)
 
-__all__ = ["DatasetReader", "Record", "UBFCReader", "MCDReader", "get_dataset_reader"]
+__all__ = ["DatasetReader", "Record", "UBFCReader", "MCDReader", "PriveteReader", "get_dataset_reader"]

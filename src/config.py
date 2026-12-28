@@ -4,7 +4,7 @@ from pathlib import Path
 # model
 architecture = "physnet"
 physnet_rgb = True
-excluded_ids = {"176"}  # Flat PPG for most of the recording
+excluded_ids = {"176"}
 
 # path
 project_root = Path(__file__).resolve().parents[1]
@@ -19,6 +19,7 @@ processed_dirs = {
 processed_path = processed_dirs[architecture]
 
 dataset = "privete"
+cameras = None
 
 ## window
 window = 300
@@ -34,7 +35,7 @@ band_lo_hz = 0.5
 band_hi_hz = 10.0
 detrend_lambda = 100.0
 
-# fourier transform 
+# fourier transform
 hr_lo_hz = 0.7 # 42 BPM
 hr_hi_hz = 3.0 # 180 BPM
 
@@ -52,15 +53,20 @@ color = "rgb"
 speed_prob = 0.5
 max_speed = 1.5
 speed_tolerance_bpm = 5.0
-epochs = 20
-batch_size = 1
-lr = 1e-3
+light_prob = 0.35
+light_gain = 0.35
+motion_prob = 0.35
+motion_px = 5
+motion_deg = 8
+epochs = 30
+batch_size = 2
+lr = 3e-4
 max_shift_sec = 0.33
-weight_decay = 1e-4 
+weight_decay = 1e-4
 grad_clip = 1.0
 warmup_epochs = 0
 min_lr = 1e-6
 val_split = 0.2
 num_workers = 4
-early_stop_patience = 4
+early_stop_patience = 8
 skip_existing = True

@@ -45,13 +45,18 @@ class Augmentor:
             frames = frames.astype(np.float32, copy=False)
             if augment:
                 frames = self.rgb(frames, fps)
-            frames -= frames.mean(dtype=np.float64)
-            frames /= max(frames.std(), config.eps)
+            self.normalize_rgb(frames)
 
         elif augment:
             frames = np.roll(frames, (random.randint(-4, 4), random.randint(-4, 4)), axis=(1, 2))
         
         return frames, ppg
+
+    @staticmethod
+    def normalize_rgb(frames):
+        frames -= frames.mean(dtype=np.float64)
+        frames /= max(frames.std(), config.eps)
+        return frames
 
     def speed_up(self, path, frames, ppg, sample, fps):
         size = len(frames)

@@ -35,11 +35,3 @@ python -m pip install -r requirements.txt
 python -m src.preprocess
 python -m src.train
 ```
-
-Training saves the best validation checkpoint in `result/<run>/`. To test on held-out recordings, preprocess them in a separate directory and evaluate the matching checkpoint:
-
-```bash
-python -m src.evaluate "result/<run>/physnet_rgb.pth"
-```
-
-Keep the checkpoint filenames intact. The evaluator selects standardized RGB and direct PPG for `physnet_rgb.pth`, or normalized frame differences and cumulative integration for legacy `physnet.pth`. Set `physnet_rgb = False` for legacy training. RGB windows use the `_rgb_` filename marker and can coexist with the legacy cache.
